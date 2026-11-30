@@ -24,6 +24,10 @@ function Field({ label, value, onChange, type = "text" }) {
 function Shipment({ row, index, onChange, onRemove }) {
     const [modelText, setModelText] = useState("");
     const products = row.products ?? [{ id: 1 }];
+    const contacts = row.contacts ?? [{ id: 1 }];
+    const updateContact = (id, change) => {
+        onChange({ contacts: contacts.map(contact => contact.id === id ? { ...contact, ...change } : contact) });
+    };
     const modelNames = modelText.split(/\r\n|\n|\r/).map(line => line.trim()).filter(Boolean);
     function addModels() {
         if (modelNames.length === 0) return;
@@ -39,13 +43,12 @@ function Shipment({ row, index, onChange, onRemove }) {
     };
     const recipient = {
         address: row.address?.trim(),
-        contact: row.contact?.trim(),
-        phone: row.phone?.trim(),
+        contacts: contacts.map(contact => ({ ...contact, name: contact.name?.trim(), phone: contact.phone?.trim() })),
         boxCount: Number(row.boxCount),
         products: products.filter(product => product.name?.trim()),
     };
     const validBoxCount = Number.isSafeInteger(recipient.boxCount) && recipient.boxCount > 0;
-    const ready = recipient.address && recipient.contact && recipient.phone && validBoxCount;
+    const ready = recipient.address && validBoxCount && recipient.contacts.every(contact => contact.name && contact.phone);
 
     return (
         <section aria-label={`발송 ${index + 1}`} style={{
@@ -57,9 +60,24 @@ function Shipment({ row, index, onChange, onRemove }) {
             </div>
             <div style={grid}>
                 <Field label="주소" value={row.address} onChange={address => onChange({ address })} />
-                <Field label="담당자" value={row.contact} onChange={contact => onChange({ contact })} />
-                <Field label="연락처" type="tel" value={row.phone} onChange={phone => onChange({ phone })} />
                 <Field label="박스 수량" type="number" value={row.boxCount} onChange={boxCount => onChange({ boxCount })} />
+            </div>
+            <div style={{ marginBottom: 14 }}>
+                {contacts.map((contact, contactIndex) => (
+                    <div key={contact.id} role="group" aria-label={`담당자 ${contactIndex + 1}`}
+                        style={{ ...grid, gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) auto", alignItems: "end" }}>
+                        <Field label="담당자" value={contact.name} onChange={name => updateContact(contact.id, { name })} />
+                        <Field label="연락처" type="tel" value={contact.phone} onChange={phone => updateContact(contact.id, { phone })} />
+                        {contacts.length > 1 && (
+                            <button type="button" aria-label={`담당자 ${contactIndex + 1} 삭제`} style={btn("#fef2f2", "#991b1b")}
+                                onClick={() => onChange({ contacts: contacts.filter(item => item.id !== contact.id) })}>삭제</button>
+                        )}
+                    </div>
+                ))}
+                <button type="button" style={btn("#e2e8f0", "#1e293b")}
+                    onClick={() => onChange({ contacts: [...contacts, { id: Math.max(...contacts.map(contact => contact.id)) + 1 }] })}>
+                    + 담당자 추가
+                </button>
             </div>
             <div style={{ marginBottom: 12 }}>
                 <label style={{ display: "grid", gap: 5, fontSize: "0.85rem", color: "#334155" }}>
@@ -95,7 +113,7 @@ function Shipment({ row, index, onChange, onRemove }) {
                     <QuickLabel recipient={recipient} />
                 ) : (
                     <p style={{ margin: 0, color: "#475569", fontSize: "0.85rem" }}>
-                        주소, 담당자, 연락처와 박스 수량을 입력하면 인쇄할 수 있습니다. 박스 수량은 1 이상의 정수로 입력하세요.
+                        주소, 박스 수량, 각 담당자의 이름과 연락처를 입력하면 인쇄할 수 있습니다. 박스 수량은 1 이상의 정수로 입력하세요.
                     </p>
                 )}
             </div>

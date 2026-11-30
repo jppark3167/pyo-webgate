@@ -7,7 +7,7 @@ import { Empty } from "./shared";
 
 // 보내는 사람 (고정값)
 const SENDER = {
-    lines: ["경기도 군포시 금정동 689-6", "한림벤처타운6층"],
+    lines: ["경기도 군포시 공단로 284", "한림벤처타운6층"],
     company: "(주)웹게이트",
     tel: "031-428-9302",
     mobile: "010-4367-3167",
@@ -91,10 +91,10 @@ const PX_TO_MM = 25.4 / 96;
 export function QuickLabel({ name, items = [], onRemove, recipient }) {
     const labelRef = useRef(null);
     const [printError, setPrintError] = useState("");
-    const displayName = recipient ? recipient.contact : (stripCustomerPrefix(name) || name);
+    const displayName = recipient ? recipient.contacts.map(contact => contact.name).join(", ") : (stripCustomerPrefix(name) || name);
     const known = recipient ? null : findKnownRecipient(name);
     const address = recipient?.address ?? (items.find(i => i.address)?.address || known?.address || "");
-    const phone = recipient?.phone ?? (items.find(i => i.phone)?.phone || known?.phone || "");
+    const phone = items.find(i => i.phone)?.phone || known?.phone || "";
     const totalBox = items.reduce((s, i) => s + (Number(i.boxCount) || 0), 0);
     const method = items[0]?.method || "퀵";
     const today = toDateStr(new Date());
@@ -209,8 +209,17 @@ export function QuickLabel({ name, items = [], onRemove, recipient }) {
                     <div style={{ alignSelf: "end", gridColumn: 2, gridRow: 2, textAlign: "left", overflowWrap: "anywhere" }}>
                         <span style={boxedLabel}>받는사람</span>
                         <div style={{ fontSize: 17, fontWeight: 700, marginTop: 10, wordBreak: "keep-all" }}>{recipient && "주소  "}{address || "(주소 미입력)"}</div>
-                        <div style={{ fontSize: 22, fontWeight: 700, marginTop: 10 }}>{recipient && "담당자  "}{displayName}</div>
-                        {phone && <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{recipient && "연락처  "}{phone}</div>}
+                        {recipient ? recipient.contacts.map(contact => (
+                            <div key={contact.id} style={{ display: "flex", flexWrap: "wrap", columnGap: 12, rowGap: 2, fontSize: 22, fontWeight: 700, marginTop: 10 }}>
+                                <span>{contact.name}</span>
+                                <span>{contact.phone}</span>
+                            </div>
+                        )) : (
+                            <>
+                                <div style={{ fontSize: 22, fontWeight: 700, marginTop: 10 }}>{displayName}</div>
+                                {phone && <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{phone}</div>}
+                            </>
+                        )}
                     </div>
                 </div>
             </div>
