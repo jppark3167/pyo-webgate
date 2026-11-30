@@ -10,6 +10,28 @@ const grid = {
 };
 const actions = { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" };
 
+function parseBulkProducts(text) {
+    const lines = text.split(/\r\n|\n|\r/).map(line => line.trim().replace(/\\$/, "").trim()).filter(Boolean);
+    const isQuantity = line => /^-?\d+(?:\.\d+)?$/.test(line);
+    let quantityStart = lines.length;
+    while (quantityStart > 0 && isQuantity(lines[quantityStart - 1])) quantityStart--;
+
+    // 숫자로만 된 모델 목록도 기존처럼 품목으로 추가할 수 있다.
+    if (quantityStart === 0 || quantityStart === lines.length) {
+        return { products: lines.map(name => ({ name })) };
+    }
+
+    const names = lines.slice(0, quantityStart);
+    const quantities = lines.slice(quantityStart).map(Number);
+    if (names.length !== quantities.length) {
+        return { error: `모델명 ${names.length}개와 수량 ${quantities.length}개의 개수가 다릅니다.` };
+    }
+    if (quantities.some(quantity => !Number.isSafeInteger(quantity) || quantity < 1)) {
+        return { error: "수량은 1 이상의 정수로 입력하세요. 8.00처럼 표시된 정수도 붙여넣을 수 있습니다." };
+    }
+    return { products: names.map((name, i) => ({ name, quantity: String(quantities[i]) })) };
+}
+
 function Field({ label, value, onChange, type = "text" }) {
     return (
         <label style={{ display: "grid", gap: 5, fontSize: "0.85rem", color: "#334155" }}>
@@ -28,13 +50,13 @@ function Shipment({ row, index, onChange, onRemove }) {
     const updateContact = (id, change) => {
         onChange({ contacts: contacts.map(contact => contact.id === id ? { ...contact, ...change } : contact) });
     };
-    const modelNames = modelText.split(/\r\n|\n|\r/).map(line => line.trim()).filter(Boolean);
+    const { products: bulkProducts = [], error: bulkError } = parseBulkProducts(modelText);
     function addModels() {
-        if (modelNames.length === 0) return;
+        if (bulkProducts.length === 0) return;
         const filledProducts = products.filter(product => product.name?.trim() || product.quantity);
         const lastId = Math.max(...products.map(product => product.id));
         onChange({
-            products: [...filledProducts, ...modelNames.map((name, i) => ({ id: lastId + i + 1, name }))],
+            products: [...filledProducts, ...bulkProducts.map((product, i) => ({ ...product, id: lastId + i + 1 }))],
         });
         setModelText("");
     }
@@ -47,7 +69,7 @@ function Shipment({ row, index, onChange, onRemove }) {
         boxCount: Number(row.boxCount),
         products: products.filter(product => product.name?.trim()),
     };
-    const validBoxCount = Number.isSafeInteger(recipient.boxCount) && recipient.boxCount > 0;
+    const validBoxCount = !row.boxCount || (Number.isSafeInteger(recipient.boxCount) && recipient.boxCount > 0);
     const ready = recipient.address && validBoxCount && recipient.contacts.every(contact => contact.name && contact.phone);
 
     return (
@@ -60,7 +82,7 @@ function Shipment({ row, index, onChange, onRemove }) {
             </div>
             <div style={grid}>
                 <Field label="주소" value={row.address} onChange={address => onChange({ address })} />
-                <Field label="박스 수량" type="number" value={row.boxCount} onChange={boxCount => onChange({ boxCount })} />
+                <Field label="박스 수량 (선택)" type="number" value={row.boxCount} onChange={boxCount => onChange({ boxCount })} />
             </div>
             <div style={{ marginBottom: 14 }}>
                 {contacts.map((contact, contactIndex) => (
@@ -81,14 +103,15 @@ function Shipment({ row, index, onChange, onRemove }) {
             </div>
             <div style={{ marginBottom: 12 }}>
                 <label style={{ display: "grid", gap: 5, fontSize: "0.85rem", color: "#334155" }}>
-                    모델명 일괄 입력
+                    모델명·수량 일괄 입력
                     <textarea rows={3} value={modelText} onChange={event => setModelText(event.target.value)}
-                        placeholder="엑셀에서 모델명 한 열을 복사해 붙여넣으세요."
+                        placeholder="모델명을 한 줄에 하나씩 붙여넣고, 그 아래에 수량을 같은 순서로 붙여넣으세요."
                         style={{ ...inputStyle, width: "100%", padding: "9px 10px", resize: "vertical" }} />
                 </label>
-                <button type="button" disabled={modelNames.length === 0} onClick={addModels}
-                    style={{ ...btn("#e2e8f0", "#1e293b"), marginTop: 6, opacity: modelNames.length ? 1 : 0.55 }}>
-                    {modelNames.length ? `${modelNames.length}개 모델 추가` : "모델 일괄 추가"}
+                {bulkError && <p role="status" style={{ margin: "6px 0 0", color: "#991b1b", fontSize: "0.85rem" }}>{bulkError}</p>}
+                <button type="button" disabled={bulkProducts.length === 0} onClick={addModels}
+                    style={{ ...btn("#e2e8f0", "#1e293b"), marginTop: 6, opacity: bulkProducts.length ? 1 : 0.55 }}>
+                    {bulkProducts.length ? `${bulkProducts.length}개 모델 추가` : "모델 일괄 추가"}
                 </button>
             </div>
             {products.map((product, productIndex) => (
@@ -113,7 +136,9 @@ function Shipment({ row, index, onChange, onRemove }) {
                     <QuickLabel recipient={recipient} />
                 ) : (
                     <p style={{ margin: 0, color: "#475569", fontSize: "0.85rem" }}>
-                        주소, 박스 수량, 각 담당자의 이름과 연락처를 입력하면 인쇄할 수 있습니다. 박스 수량은 1 이상의 정수로 입력하세요.
+                        {validBoxCount
+                            ? "주소와 각 담당자의 이름, 연락처를 입력하면 인쇄할 수 있습니다."
+                            : "박스 수량은 비워 두거나 1 이상의 정수로 입력하세요."}
                     </p>
                 )}
             </div>

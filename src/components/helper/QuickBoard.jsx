@@ -124,7 +124,9 @@ export function QuickLabel({ name, items = [], onRemove, recipient }) {
         page.className = "print-page";
         const scaledLabel = w.document.createElement("div");
         scaledLabel.className = "print-scale";
-        scaledLabel.append(w.document.importNode(el, true));
+        const printLabel = w.document.importNode(el, true);
+        if (recipient) printLabel.style.borderColor = "transparent";
+        scaledLabel.append(printLabel);
         page.append(scaledLabel);
         w.document.body.append(page);
         w.focus();
@@ -199,7 +201,10 @@ export function QuickLabel({ name, items = [], onRemove, recipient }) {
 
                     {/* 출하방법 + 박스수 (2행 좌, 세로 중앙) — 박스수는 공란으로 두고 수기 기입 */}
                     <div style={{ gridColumn: 1, gridRow: 2, alignSelf: "center", textAlign: "center" }}>
-                        <div style={{ fontSize: 38, fontWeight: 700 }}>{recipient ? `${recipient.boxCount} Box` : method}</div>
+                        {recipient && !recipient.boxCount && <div style={{ height: 48 }} />}
+                        <div style={{ fontSize: 38, fontWeight: 700 }}>
+                            {recipient ? (recipient.boxCount ? `${recipient.boxCount} Box` : "Box") : method}
+                        </div>
                         {!recipient && <div style={{ fontSize: 32, fontWeight: 700, marginTop: 18 }}>
                             {totalBox > 0 ? `${totalBox} ` : "    "}Box
                         </div>}
