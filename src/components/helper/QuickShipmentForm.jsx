@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { QuickLabel } from "./QuickBoard";
 import { btn, inputStyle } from "./styles";
 
@@ -21,7 +22,18 @@ function Field({ label, value, onChange, type = "text" }) {
 }
 
 function Shipment({ row, index, onChange, onRemove }) {
+    const [modelText, setModelText] = useState("");
     const products = row.products ?? [{ id: 1 }];
+    const modelNames = modelText.split(/\r\n|\n|\r/).map(line => line.trim()).filter(Boolean);
+    function addModels() {
+        if (modelNames.length === 0) return;
+        const filledProducts = products.filter(product => product.name?.trim() || product.quantity);
+        const lastId = Math.max(...products.map(product => product.id));
+        onChange({
+            products: [...filledProducts, ...modelNames.map((name, i) => ({ id: lastId + i + 1, name }))],
+        });
+        setModelText("");
+    }
     const updateProduct = (id, change) => {
         onChange({ products: products.map(product => product.id === id ? { ...product, ...change } : product) });
     };
@@ -48,6 +60,18 @@ function Shipment({ row, index, onChange, onRemove }) {
                 <Field label="담당자" value={row.contact} onChange={contact => onChange({ contact })} />
                 <Field label="연락처" type="tel" value={row.phone} onChange={phone => onChange({ phone })} />
                 <Field label="박스 수량" type="number" value={row.boxCount} onChange={boxCount => onChange({ boxCount })} />
+            </div>
+            <div style={{ marginBottom: 12 }}>
+                <label style={{ display: "grid", gap: 5, fontSize: "0.85rem", color: "#334155" }}>
+                    모델명 일괄 입력
+                    <textarea rows={3} value={modelText} onChange={event => setModelText(event.target.value)}
+                        placeholder="엑셀에서 모델명 한 열을 복사해 붙여넣으세요."
+                        style={{ ...inputStyle, width: "100%", padding: "9px 10px", resize: "vertical" }} />
+                </label>
+                <button type="button" disabled={modelNames.length === 0} onClick={addModels}
+                    style={{ ...btn("#e2e8f0", "#1e293b"), marginTop: 6, opacity: modelNames.length ? 1 : 0.55 }}>
+                    {modelNames.length ? `${modelNames.length}개 모델 추가` : "모델 일괄 추가"}
+                </button>
             </div>
             {products.map((product, productIndex) => (
                 <div key={product.id} role="group" aria-label={`품목 ${productIndex + 1}`} style={{
