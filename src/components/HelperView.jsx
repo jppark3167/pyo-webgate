@@ -7,10 +7,12 @@ import { DateShipBoard } from "./helper/DateShipBoard";
 import { CloseoutBoard } from "./helper/CloseoutBoard";
 import { InvSearch } from "./helper/InvSearch";
 import { KyungdongAddressBook } from "./helper/KyungdongAddressBook";
+import { QuickShipmentForm } from "./helper/QuickShipmentForm";
 
 export function HelperView({ ships = [], quick = {}, onSave, invItems = [] }) {
     const [mode, setMode] = useState("home");
     const [kyungdongRows, setKyungdongRows] = useState([{ id: 1 }]);
+    const [quickShipmentRows, setQuickShipmentRows] = useState([{ id: 1 }]);
 
     // ── 홈: 하위 기능 분기 카드 ──────────────
     if (mode === "home") {
@@ -41,6 +43,7 @@ export function HelperView({ ships = [], quick = {}, onSave, invItems = [] }) {
             </div>
 
             {mode === "quick" && <QuickBoard ships={ships} quick={quick} onSave={onSave} />}
+            {mode === "quick-print" && <QuickShipmentForm rows={quickShipmentRows} setRows={setQuickShipmentRows} />}
             {mode === "status" && <StatusBoard ships={ships} quick={quick} onSave={onSave} />}
             {mode === "datelist" && <DateShipBoard ships={ships} quick={quick} />}
             {mode === "closeout" && <CloseoutBoard />}

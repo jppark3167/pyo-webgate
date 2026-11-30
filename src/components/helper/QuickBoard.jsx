@@ -1,5 +1,5 @@
 // QuickBoard.jsx: 출하 업무 — 퀵 관리 (퀵 배송 출하의뢰 지정 + 주소/연락처/박스수 입력 + 거래처별 배송 라벨 조회/인쇄)
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { quickKeyOf, buildQuickValue, toDateStr, normDate, findKnownRecipient, stripCustomerPrefix, SHIP_STAGES } from "../../utils";
 import { MethodChip } from "../ShipMethod";
 import { inputStyle, btn } from "./styles";
@@ -88,31 +88,45 @@ const itemCell = { border: "1px solid #111", padding: "5px 10px", fontSize: 15, 
 const PAGE_W_MM = 297, PAGE_H_MM = 210;
 const PX_TO_MM = 25.4 / 96;
 
-function QuickLabel({ name, items, onRemove }) {
-    const displayName = stripCustomerPrefix(name) || name;   // 화면·라벨 표시용 (그룹핑 키는 원본 name 그대로 사용)
-    const labelId = "qlabel-" + name.replace(/[^a-zA-Z0-9가-힣]/g, "");
-    const known = findKnownRecipient(name);   // 입력값이 없으면 주소록으로 보완
-    const address = items.find(i => i.address)?.address || known?.address || "";
-    const phone = items.find(i => i.phone)?.phone || known?.phone || "";
+export function QuickLabel({ name, items = [], onRemove, recipient }) {
+    const labelRef = useRef(null);
+    const [printError, setPrintError] = useState("");
+    const displayName = recipient ? recipient.contact : (stripCustomerPrefix(name) || name);
+    const known = recipient ? null : findKnownRecipient(name);
+    const address = recipient?.address ?? (items.find(i => i.address)?.address || known?.address || "");
+    const phone = recipient?.phone ?? (items.find(i => i.phone)?.phone || known?.phone || "");
     const totalBox = items.reduce((s, i) => s + (Number(i.boxCount) || 0), 0);
     const method = items[0]?.method || "퀵";
     const today = toDateStr(new Date());
 
     const print = () => {
-        const el = document.getElementById(labelId);
+        const el = labelRef.current;
         if (!el) return;
         const w = window.open("", "_blank", "width=960,height=680");
-        if (!w) return;
+        if (!w) {
+            setPrintError("인쇄 창을 열 수 없습니다. 팝업을 허용한 뒤 다시 시도하세요.");
+            return;
+        }
+        setPrintError("");
         // 라벨을 A4 가로 한 장에 여백 없이 꽉 차도록 비율 유지 확대
         const scale = Math.min(PAGE_W_MM / (el.offsetWidth * PX_TO_MM), PAGE_H_MM / (el.offsetHeight * PX_TO_MM));
-        w.document.write(`<html><head><title>배송 라벨 - ${displayName}</title><style>
-            @page { size: landscape; margin: 0; }
+        const style = w.document.createElement("style");
+        style.textContent = `
+            @page { size: A4 landscape; margin: 0; }
             html, body { margin: 0; padding: 0; }
             .no-print{ display: none !important; }
-            .print-page { width: ${PAGE_W_MM}mm; height: ${PAGE_H_MM}mm; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
-            .print-scale { transform: scale(${scale}); }
-        </style></head><body><div class="print-page"><div class="print-scale">${el.outerHTML}</div></div></body></html>`);
-        w.document.close();
+            .print-page { width: ${PAGE_W_MM}mm; height: ${PAGE_H_MM}mm; display: flex; align-items: center; justify-content: center; box-sizing: border-box; overflow: hidden; }
+            .print-scale { flex: none; transform: scale(${scale}); }
+        `;
+        w.document.title = `배송 라벨 - ${displayName}`;
+        w.document.head.append(style);
+        const page = w.document.createElement("div");
+        page.className = "print-page";
+        const scaledLabel = w.document.createElement("div");
+        scaledLabel.className = "print-scale";
+        scaledLabel.append(w.document.importNode(el, true));
+        page.append(scaledLabel);
+        w.document.body.append(page);
         w.focus();
         setTimeout(() => { w.print(); }, 200);
     };
@@ -121,13 +135,16 @@ function QuickLabel({ name, items, onRemove }) {
         <div style={{ marginBottom: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
                 <div style={{ fontWeight: 700, color: "#334155" }}>
-                    {displayName} <span style={{ color: "#94a3b8", fontWeight: 400, fontSize: "0.8rem" }}>· {items.length}건 · {totalBox} Box</span>
+                    {displayName} {!recipient && <span style={{ color: "#94a3b8", fontWeight: 400, fontSize: "0.8rem" }}>
+                        · {items.length}건 · {totalBox} Box
+                    </span>}
                 </div>
                 <button style={btn("#1e3a5f", "#fff")} onClick={print}>🖨 인쇄</button>
             </div>
+            {printError && <p role="alert" style={{ color: "#991b1b" }}>{printError}</p>}
 
             <div style={{ overflowX: "auto" }}>
-                <div id={labelId} style={{
+                <div ref={labelRef} style={{
                     border: "1.5px solid #111", background: "#fff", color: "#111",
                     width: 720, minHeight: 460, padding: 24, boxSizing: "border-box",
                     fontFamily: "'Malgun Gothic',sans-serif",
@@ -146,7 +163,7 @@ function QuickLabel({ name, items, onRemove }) {
                     </div>
 
                     {/* 품목 표 (1행 우, 받는사람과 좌측 시작점 일치) */}
-                    <div style={{ justifySelf: "start" }}>
+                    {!recipient && <div style={{ justifySelf: "start" }}>
                         <table style={{ borderCollapse: "collapse" }}>
                             <tbody>
                                 {items.map((it, i) => (
@@ -164,22 +181,36 @@ function QuickLabel({ name, items, onRemove }) {
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                    </div>}
+
+                    {recipient?.products.length > 0 && (
+                        <table aria-label="품목 및 수량" style={{ gridColumn: 2, gridRow: 1, alignSelf: "start", width: "100%", tableLayout: "fixed", borderCollapse: "collapse" }}>
+                            <colgroup><col /><col style={{ width: "18%" }} /></colgroup>
+                            <tbody>
+                                {recipient.products.map(product => (
+                                    <tr key={product.id}>
+                                        <td style={{ ...itemCell, whiteSpace: "normal", overflowWrap: "anywhere" }}>{product.name.trim()}</td>
+                                        <td style={{ ...itemCell, paddingInline: 6, whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "center" }}>{product.quantity}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
 
                     {/* 출하방법 + 박스수 (2행 좌, 세로 중앙) — 박스수는 공란으로 두고 수기 기입 */}
-                    <div style={{ alignSelf: "center", textAlign: "center" }}>
-                        <div style={{ fontSize: 38, fontWeight: 700 }}>{method}</div>
-                        <div style={{ fontSize: 32, fontWeight: 700, marginTop: 18 }}>
+                    <div style={{ gridColumn: 1, gridRow: 2, alignSelf: "center", textAlign: "center" }}>
+                        <div style={{ fontSize: 38, fontWeight: 700 }}>{recipient ? `${recipient.boxCount} Box` : method}</div>
+                        {!recipient && <div style={{ fontSize: 32, fontWeight: 700, marginTop: 18 }}>
                             {totalBox > 0 ? `${totalBox} ` : "    "}Box
-                        </div>
+                        </div>}
                     </div>
 
                     {/* 받는 사람 (2행 우, 하단·좌측 정렬) */}
-                    <div style={{ alignSelf: "end", textAlign: "left" }}>
+                    <div style={{ alignSelf: "end", gridColumn: 2, gridRow: 2, textAlign: "left", overflowWrap: "anywhere" }}>
                         <span style={boxedLabel}>받는사람</span>
-                        <div style={{ fontSize: 17, fontWeight: 700, marginTop: 10, wordBreak: "keep-all" }}>{address || "(주소 미입력)"}</div>
-                        <div style={{ fontSize: 22, fontWeight: 700, marginTop: 10 }}>{displayName}</div>
-                        {phone && <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{phone}</div>}
+                        <div style={{ fontSize: 17, fontWeight: 700, marginTop: 10, wordBreak: "keep-all" }}>{recipient && "주소  "}{address || "(주소 미입력)"}</div>
+                        <div style={{ fontSize: 22, fontWeight: 700, marginTop: 10 }}>{recipient && "담당자  "}{displayName}</div>
+                        {phone && <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{recipient && "연락처  "}{phone}</div>}
                     </div>
                 </div>
             </div>

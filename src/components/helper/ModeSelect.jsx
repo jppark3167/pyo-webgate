@@ -1,6 +1,7 @@
 // ModeSelect.jsx: 출하 업무 홈 화면 — 하위 기능(퀵 관리/출하 상태/일마감/재고 검색) 분기 카드
 const MODE_CARDS = [
     { key: "quick", title: "퀵 관리", desc: "퀵 지정 · 조회 · 라벨 인쇄", emoji: "⚡", accent: "#4472C4", tint: "#eef2fc" },
+    { key: "quick-print", title: "퀵 발송 라벨", desc: "발송 정보를 직접 입력하고 건별 인쇄", emoji: "🖨️", accent: "#4472C4", tint: "#eef2fc" },
     { key: "status", title: "출하 상태", desc: "출하 진행 상태 확인 · 변경", emoji: "🚦", accent: "#f59e0b", tint: "#fef3c7" },
     { key: "datelist", title: "날짜별 출하", desc: "날짜 선택해 거래처별 출하 리스트 조회", emoji: "📅", accent: "#7c3aed", tint: "#ede9fe" },
     { key: "closeout", title: "일마감", desc: "출하 내역을 채팅방 공유 양식으로 변환", emoji: "📤", accent: "#059669", tint: "#d1fae5" },
