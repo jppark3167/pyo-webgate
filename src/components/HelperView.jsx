@@ -9,7 +9,7 @@ import { InvSearch } from "./helper/InvSearch";
 import { KyungdongAddressBook } from "./helper/KyungdongAddressBook";
 import { QuickShipmentForm } from "./helper/QuickShipmentForm";
 
-export function HelperView({ ships = [], quick = {}, onSave, invItems = [] }) {
+export function HelperView({ ships = [], quick = {}, onSave, invItems = [], onUnauthorized }) {
     const [mode, setMode] = useState("home");
     const [kyungdongRows, setKyungdongRows] = useState([{ id: 1 }]);
     const [quickShipmentRows, setQuickShipmentRows] = useState([{ id: 1 }]);
@@ -43,7 +43,7 @@ export function HelperView({ ships = [], quick = {}, onSave, invItems = [] }) {
             </div>
 
             {mode === "quick" && <QuickBoard ships={ships} quick={quick} onSave={onSave} />}
-            {mode === "quick-print" && <QuickShipmentForm rows={quickShipmentRows} setRows={setQuickShipmentRows} />}
+            {mode === "quick-print" && <QuickShipmentForm rows={quickShipmentRows} setRows={setQuickShipmentRows} onUnauthorized={onUnauthorized} />}
             {mode === "status" && <StatusBoard ships={ships} quick={quick} onSave={onSave} />}
             {mode === "datelist" && <DateShipBoard ships={ships} quick={quick} />}
             {mode === "closeout" && <CloseoutBoard />}

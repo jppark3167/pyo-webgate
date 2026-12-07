@@ -213,7 +213,8 @@ export function QuickLabel({ name, items = [], onRemove, recipient }) {
                     {/* 받는 사람 (2행 우, 하단·좌측 정렬) */}
                     <div style={{ alignSelf: "end", gridColumn: 2, gridRow: 2, textAlign: "left", overflowWrap: "anywhere" }}>
                         <span style={boxedLabel}>받는사람</span>
-                        <div style={{ fontSize: 17, fontWeight: 700, marginTop: 10, wordBreak: "keep-all" }}>{recipient && "주소  "}{address || "(주소 미입력)"}</div>
+                        {recipient?.company && <div style={{ fontSize: 17, fontWeight: 700, marginTop: 10 }}>{recipient.company}</div>}
+                        <div style={{ fontSize: 17, fontWeight: 700, marginTop: 10, wordBreak: "keep-all" }}>{address || "(주소 미입력)"}</div>
                         {recipient ? recipient.contacts.map(contact => (
                             <div key={contact.id} style={{ display: "flex", flexWrap: "wrap", columnGap: 12, rowGap: 2, fontSize: 22, fontWeight: 700, marginTop: 10 }}>
                                 <span>{contact.name}</span>

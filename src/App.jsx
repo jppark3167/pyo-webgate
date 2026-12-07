@@ -617,7 +617,7 @@ export default function App() {
           {screen === "customers" ? (
             <CustomerAddressBook onUnauthorized={handleLogout} />
           ) : screen === "helper" ? (
-            <HelperView ships={shipData} quick={quick} onSave={handleSaveQuick} invItems={invEnriched} />
+            <HelperView ships={shipData} quick={quick} onSave={handleSaveQuick} invItems={invEnriched} onUnauthorized={handleLogout} />
           ) : view === "input" ? (
             <InputView
               handleResetData={handleResetData}

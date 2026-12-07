@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "../../api";
 import { QuickLabel } from "./QuickBoard";
 import { btn, inputStyle } from "./styles";
 
@@ -32,18 +33,37 @@ function parseBulkProducts(text) {
     return { products: names.map((name, i) => ({ name, quantity: String(quantities[i]) })) };
 }
 
-function Field({ label, value, onChange, type = "text" }) {
+function Field({ label, value, onChange, type = "text", placeholder }) {
     return (
         <label style={{ display: "grid", gap: 5, fontSize: "0.85rem", color: "#334155" }}>
             {label}
-            <input type={type} value={value ?? ""} onChange={event => onChange(event.target.value)}
+            <input type={type} placeholder={placeholder} value={value ?? ""} onChange={event => onChange(event.target.value)}
                 min={type === "number" ? 1 : undefined} step={type === "number" ? 1 : undefined}
                 style={{ ...inputStyle, width: "100%", padding: "9px 10px" }} />
         </label>
     );
 }
 
-function Shipment({ row, index, onChange, onRemove }) {
+function Shipment({ row, index, onChange, onRemove, customers, addressBookStatus }) {
+    const [query, setQuery] = useState("");
+    const search = query.trim().toLocaleLowerCase();
+    const phoneSearch = /^[\d\s()+-]+$/.test(search) ? search.replace(/\D/g, "") : "";
+    const matches = search ? customers.filter(customer => {
+        const address = [customer.address, customer.addressDetail].filter(Boolean).join(" ");
+        const textFields = [customer.name, customer.contactName, address, customer.contact, customer.phone];
+        return textFields.some(value => value?.toLocaleLowerCase().includes(search))
+            || (phoneSearch && [customer.contact, customer.phone].some(value => value?.replace(/\D/g, "").includes(phoneSearch)));
+    }).slice(0, 10) : [];
+
+    function selectCustomer(customer) {
+        onChange({
+            company: customer.name,
+            address: customer.address ?? "",
+            addressDetail: customer.addressDetail ?? "",
+            contacts: [{ id: 1, name: customer.contactName ?? "", phone: customer.contact || customer.phone || "" }],
+        });
+        setQuery("");
+    }
     const [modelText, setModelText] = useState("");
     const products = row.products ?? [{ id: 1 }];
     const contacts = row.contacts ?? [{ id: 1 }];
@@ -64,13 +84,14 @@ function Shipment({ row, index, onChange, onRemove }) {
         onChange({ products: products.map(product => product.id === id ? { ...product, ...change } : product) });
     };
     const recipient = {
-        address: row.address?.trim(),
+        company: row.company?.trim(),
+        address: [row.address?.trim(), row.addressDetail?.trim()].filter(Boolean).join(" "),
         contacts: contacts.map(contact => ({ ...contact, name: contact.name?.trim(), phone: contact.phone?.trim() })),
         boxCount: Number(row.boxCount),
         products: products.filter(product => product.name?.trim()),
     };
     const validBoxCount = !row.boxCount || (Number.isSafeInteger(recipient.boxCount) && recipient.boxCount > 0);
-    const ready = recipient.address && validBoxCount && recipient.contacts.every(contact => contact.name && contact.phone);
+    const ready = row.address?.trim() && validBoxCount && recipient.contacts.every(contact => contact.name && contact.phone);
 
     return (
         <section aria-label={`발송 ${index + 1}`} style={{
@@ -80,7 +101,28 @@ function Shipment({ row, index, onChange, onRemove }) {
                 <strong>발송 {index + 1}</strong>
                 {onRemove && <button type="button" style={btn("#fef2f2", "#991b1b")} onClick={onRemove}>발송 건 삭제</button>}
             </div>
+            <div style={{ marginBottom: 12 }}>
+                <Field label="거래처 통합검색" placeholder="업체명, 담당자, 연락처, 주소" value={query} onChange={setQuery} />
+                {matches.length > 0 && (
+                    <ul aria-label="거래처 검색 결과" style={{ listStyle: "none", padding: 0, margin: "6px 0", display: "grid", gap: 4 }}>
+                        {matches.map(customer => (
+                            <li key={customer._id}>
+                                <button type="button" style={btn("#eef2fc", "#1e293b")} onClick={() => selectCustomer(customer)}>
+                                    {[customer.name, customer.contactName, customer.contact || customer.phone, customer.address, customer.addressDetail].filter(Boolean).join(" · ")}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {(addressBookStatus || (search && matches.length === 0)) && (
+                    <p role="status" style={{ margin: "6px 0 0", color: "#475569", fontSize: "0.85rem" }}>
+                        {addressBookStatus || "검색 결과가 없습니다. 받는 사람 정보를 직접 입력할 수 있습니다."}
+                    </p>
+                )}
+            </div>
             <div style={grid}>
+                <Field label="업체명 (선택)" value={row.company} onChange={company => onChange({ company })} />
+                <Field label="상세주소 (선택)" value={row.addressDetail} onChange={addressDetail => onChange({ addressDetail })} />
                 <Field label="주소" value={row.address} onChange={address => onChange({ address })} />
                 <Field label="박스 수량 (선택)" type="number" value={row.boxCount} onChange={boxCount => onChange({ boxCount })} />
             </div>
@@ -146,15 +188,31 @@ function Shipment({ row, index, onChange, onRemove }) {
     );
 }
 
-export function QuickShipmentForm({ rows, setRows }) {
+export function QuickShipmentForm({ rows, setRows, onUnauthorized, loadCustomers = api.getCustomers }) {
+    const [customers, setCustomers] = useState([]);
+    const [addressBookStatus, setAddressBookStatus] = useState("거래처 주소록을 불러오는 중입니다.");
+
+    useEffect(() => {
+        const controller = new AbortController();
+        loadCustomers(controller.signal).then(items => {
+            if (controller.signal.aborted) return;
+            setCustomers(items);
+            setAddressBookStatus("");
+        }).catch(error => {
+            if (controller.signal.aborted) return;
+            setAddressBookStatus("거래처 주소록을 불러오지 못했습니다. 받는 사람 정보를 직접 입력할 수 있습니다.");
+            if (error.message === "UNAUTHORIZED") onUnauthorized?.();
+        });
+        return () => controller.abort();
+    }, [loadCustomers, onUnauthorized]);
     return (
         <div style={{ maxWidth: 1000 }}>
             <h2 style={{ margin: "0 0 6px", fontSize: "1.15rem", color: "#1e293b" }}>퀵 발송 라벨</h2>
             <p style={{ margin: "0 0 16px", color: "#475569", fontSize: "0.85rem" }}>
-                발송 정보를 직접 입력하고 각 건의 라벨을 미리 본 뒤 인쇄하세요.
+                거래처 주소록을 검색하거나 발송 정보를 직접 입력한 뒤 건별로 인쇄하세요.
             </p>
             {rows.map((row, index) => (
-                <Shipment key={row.id} row={row} index={index}
+                <Shipment key={row.id} row={row} index={index} customers={customers} addressBookStatus={addressBookStatus}
                     onChange={change => setRows(current => current.map(item => item.id === row.id ? { ...item, ...change } : item))}
                     onRemove={rows.length > 1 ? () => setRows(current => current.filter(item => item.id !== row.id)) : undefined} />
             ))}
